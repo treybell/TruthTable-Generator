@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Truth Table Generator</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #f0f2f5;
+      color: #111827;
+      min-height: 100vh;
+      padding: 2rem 1rem;
+    }
+
+    .container { max-width: 960px; margin: 0 auto; }
+
+    h1 { font-size: 1.75rem; font-weight: 700; margin-bottom: 0.2rem; }
+    .subtitle { color: #6b7280; font-size: 0.9rem; margin-bottom: 1.5rem; }
+
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      padding: 1.25rem 1.5rem;
+      margin-bottom: 1rem;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.07), 0 1px 2px rgba(0,0,0,0.05);
+    }
+
+    .section-label {
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: #9ca3af;
+      margin-bottom: 0.75rem;
+    }
+
+    .ops { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+    .op {
+      display: inline-flex; align-items: baseline; gap: 0.35rem;
+      background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 6px;
+      padding: 0.28rem 0.65rem; font-size: 0.82rem;
+    }
+    .op-key { font-family: monospace; font-weight: 600; color: #374151; }
+    .op-sym { color: #9ca3af; font-size: 0.75rem; }
+
+    .note {
+      margin-top: 0.85rem; font-size: 0.78rem; color: #9ca3af; line-height: 1.6;
+    }
+    .note code {
+      font-family: monospace; background: #f3f4f6;
+      padding: 0.1rem 0.3rem; border-radius: 3px; color: #374151;
+    }
+
+    .input-row { display: flex; gap: 0.65rem; }
+    #formula {
+      flex: 1; font-family: 'Consolas', 'Cascadia Code', monospace;
+      font-size: 1rem; padding: 0.6rem 1rem;
+      border: 1.5px solid #d1d5db; border-radius: 8px; outline: none;
+      transition: border-color 0.12s;
+    }
+    #formula:focus { border-color: #4f46e5; }
+    #formula.invalid { border-color: #ef4444; }
+
+    #generate {
+      background: #4f46e5; color: #fff; font-weight: 500; font-size: 0.95rem;
+      border: none; border-radius: 8px; padding: 0.6rem 1.35rem; cursor: pointer;
+      transition: background 0.12s; white-space: nowrap;
+    }
+    #generate:hover { background: #4338ca; }
+
+    .error {
+      margin-top: 0.75rem; padding: 0.6rem 0.9rem;
+      background: #fef2f2; border: 1px solid #fecaca; border-radius: 7px;
+      color: #dc2626; font-family: monospace; font-size: 0.85rem;
+    }
+
+    .examples { margin-top: 0.85rem; }
+    .examples-label { font-size: 0.75rem; color: #9ca3af; margin-bottom: 0.4rem; }
+    .example-btns { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    .ex-btn {
+      background: #f3f4f6; border: 1px solid #e5e7eb; border-radius: 5px;
+      padding: 0.25rem 0.65rem; font-family: monospace; font-size: 0.8rem;
+      color: #4f46e5; cursor: pointer; transition: background 0.1s;
+    }
+    .ex-btn:hover { background: #ede9fe; border-color: #c4b5fd; }
+
+    .table-scroll { overflow-x: auto; }
+
+    table { border-collapse: collapse; width: 100%; font-size: 0.88rem; }
+    thead tr { background: #f9fafb; }
+    th {
+      padding: 0.6rem 1.1rem; text-align: center;
+      border: 1px solid #e5e7eb; white-space: nowrap;
+      font-family: monospace; font-size: 0.85rem; font-weight: 600; color: #374151;
+    }
+    th.sub-col { color: #6b7280; font-weight: 500; background: #fafafa; }
+    th.result-col { background: #ede9fe; color: #4f46e5; }
+
+    td {
+      padding: 0.48rem 1.1rem; text-align: center;
+      border: 1px solid #e5e7eb; font-family: monospace;
+    }
+    tr:nth-child(even) td { background: #f9fafb; }
+    .val-t { color: #16a34a; font-weight: 700; }
+    .val-f { color: #dc2626; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>Truth Table Generator</h1>
+  <p class="subtitle">Type logical formulas with keyboard notation — no special characters needed</p>
+
+  <div class="card">
+    <div class="section-label">Notation Reference</div>
+    <div class="ops">
+      <div class="op"><span class="op-key">P and Q</span><span class="op-sym">→ ∧ AND</span></div>
+      <div class="op"><span class="op-key">P v Q</span><span class="op-sym">→ ∨ OR</span></div>
+      <div class="op"><span class="op-key">not P</span><span class="op-sym">→ ¬ NOT</span></div>
+      <div class="op"><span class="op-key">~P</span><span class="op-sym">→ ¬ NOT</span></div>
+      <div class="op"><span class="op-key">!P</span><span class="op-sym">→ ¬ NOT</span></div>
+      <div class="op"><span class="op-key">P xor Q</span><span class="op-sym">→ ⊕ XOR</span></div>
+      <div class="op"><span class="op-key">P -> Q</span><span class="op-sym">→ → Implies</span></div>
+      <div class="op"><span class="op-key">P => Q</span><span class="op-sym">→ → Implies</span></div>
+      <div class="op"><span class="op-key">P &lt;-> Q</span><span class="op-sym">→ ↔ Iff</span></div>
+      <div class="op"><span class="op-key">P &lt;=> Q</span><span class="op-sym">→ ↔ Iff</span></div>
+      <div class="op"><span class="op-key">( )</span><span class="op-sym">grouping</span></div>
+    </div>
+    <p class="note">
+      Precedence (highest → lowest): <code>not</code> › <code>and</code> › <code>xor</code> › <code>v</code> › <code>-&gt;</code> › <code>&lt;-&gt;</code><br>
+      Variables are single letters. <code>v</code> and <code>V</code> are reserved for OR and cannot be variable names.
+    </p>
+  </div>
+
+  <div class="card">
+    <div class="input-row">
+      <input id="formula" type="text" placeholder="e.g.  (P and Q) -> R" autocomplete="off" spellcheck="false" />
+      <button id="generate" onclick="generate()">Generate ↵</button>
+    </div>
+    <div id="error"></div>
+    <div class="examples">
+      <div class="examples-label">Try an example</div>
+      <div class="example-btns">
+        <button class="ex-btn" onclick="loadExample('P and Q')">P and Q</button>
+        <button class="ex-btn" onclick="loadExample('P v Q')">P v Q</button>
+        <button class="ex-btn" onclick="loadExample('not P -> Q')">not P -> Q</button>
+        <button class="ex-btn" onclick="loadExample('P xor Q')">P xor Q</button>
+        <button class="ex-btn" onclick="loadExample('P <-> Q')">P &lt;-> Q</button>
+        <button class="ex-btn" onclick="loadExample('(P -> Q) and (Q -> R) -> (P -> R)')">Hypothetical Syllogism</button>
+        <button class="ex-btn" onclick="loadExample('(P v Q) and not P -> Q')">Disjunctive Syllogism</button>
+        <button class="ex-btn" onclick="loadExample('not (P and Q) <-> (not P v not Q)')">De Morgan\'s Law</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="output"></div>
+</div>
+
+<script>
+// ── Helpers ───────────────────────────────────────────────────────────────────
+const esc = s => String(s)
+  .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+const OP_SYM = {AND:'∧', OR:'∨', XOR:'⊕', NOT:'¬', IMPLIES:'→', IFF:'↔'};
+
+// ── Tokenizer ─────────────────────────────────────────────────────────────────
+function tokenize(src) {
+  const toks = [];
+  let i = 0;
+  while (i < src.length) {
+    if (/\s/.test(src[i])) { i++; continue; }
+    const rem = src.slice(i);
+
+    // Multi-character operators (check longest first)
+    if (rem.startsWith('<->') || rem.startsWith('<=>')) { toks.push({t:'IFF'});     i += 3; continue; }
+    if (rem.startsWith('->') || rem.startsWith('=>'))  { toks.push({t:'IMPLIES'}); i += 2; continue; }
+
+    // Keywords (case-insensitive, must not be followed by a letter)
+    const kw = rem.match(/^(not|and|xor|v)(?=[^a-zA-Z]|$)/i);
+    if (kw) {
+      const k = kw[1].toLowerCase();
+      const type = k === 'not' ? 'NOT' : k === 'and' ? 'AND' : k === 'xor' ? 'XOR' : 'OR';
+      toks.push({t: type});
+      i += kw[1].length;
+      continue;
+    }
+
+    // Single-character tokens
+    if (src[i] === '~' || src[i] === '!') { toks.push({t:'NOT'}); i++; continue; }
+    if (src[i] === '(')                   { toks.push({t:'LP'});  i++; continue; }
+    if (src[i] === ')')                   { toks.push({t:'RP'});  i++; continue; }
+
+    // Variable: any single letter except v/V (reserved for OR)
+    if (/[a-uw-zA-UW-Z]/.test(src[i])) {
+      toks.push({t:'VAR', n: src[i].toUpperCase()});
+      i++;
+      continue;
+    }
+
+    throw new Error(`Unexpected character '${src[i]}' at position ${i + 1}`);
+  }
+  toks.push({t:'EOF'});
+  return toks;
+}
+
+// ── Parser (recursive descent) ────────────────────────────────────────────────
+// Precedence (lowest → highest): IFF < IMPLIES < OR < XOR < AND < NOT
+function buildAST(toks) {
+  let p = 0;
+  const peek = () => toks[p];
+  const eat  = () => toks[p++];
+
+  function iff() {
+    let L = implies();
+    while (peek().t === 'IFF') { eat(); L = {op:'IFF', L, R: implies()}; }
+    return L;
+  }
+  function implies() {
+    let L = or();
+    if (peek().t === 'IMPLIES') { eat(); return {op:'IMPLIES', L, R: implies()}; } // right-assoc
+    return L;
+  }
+  function or() {
+    let L = xor();
+    while (peek().t === 'OR')  { eat(); L = {op:'OR',  L, R: xor()}; }
+    return L;
+  }
+  function xor() {
+    let L = and();
+    while (peek().t === 'XOR') { eat(); L = {op:'XOR', L, R: and()}; }
+    return L;
+  }
+  function and() {
+    let L = not();
+    while (peek().t === 'AND') { eat(); L = {op:'AND', L, R: not()}; }
+    return L;
+  }
+  function not() {
+    if (peek().t === 'NOT') { eat(); return {op:'NOT', X: not()}; }
+    return atom();
+  }
+  function atom() {
+    const tk = peek();
+    if (tk.t === 'VAR') { eat(); return {op:'VAR', n: tk.n}; }
+    if (tk.t === 'LP')  {
+      eat();
+      const node = iff();
+      if (peek().t !== 'RP') throw new Error('Missing closing parenthesis )');
+      eat();
+      return node;
+    }
+    const what = tk.t === 'EOF' ? 'end of input' : `'${tk.t}'`;
+    throw new Error(`Expected a variable or (, got ${what}`);
+  }
+
+  const ast = iff();
+  if (peek().t !== 'EOF') throw new Error('Unexpected token — check for a missing operator');
+  return ast;
+}
+
+// ── AST utilities ─────────────────────────────────────────────────────────────
+function getVars(node, out = new Set()) {
+  if (node.op === 'VAR') { out.add(node.n); return out; }
+  if (node.op === 'NOT') return getVars(node.X, out);
+  getVars(node.L, out);
+  getVars(node.R, out);
+  return out;
+}
+
+function evaluate(node, env) {
+  switch (node.op) {
+    case 'VAR':     return env[node.n];
+    case 'NOT':     return !evaluate(node.X, env);
+    case 'AND':     return evaluate(node.L, env) && evaluate(node.R, env);
+    case 'OR':      return evaluate(node.L, env) || evaluate(node.R, env);
+    case 'XOR':     return evaluate(node.L, env) !== evaluate(node.R, env);
+    case 'IMPLIES': return !evaluate(node.L, env) || evaluate(node.R, env);
+    case 'IFF':     return evaluate(node.L, env) === evaluate(node.R, env);
+  }
+}
+
+// Canonical string for a node — binary ops always wrapped in parens for unambiguity
+function nodeLabel(node) {
+  if (node.op === 'VAR') return node.n;
+  if (node.op === 'NOT') {
+    const inner = nodeLabel(node.X);
+    const wrap  = !['VAR', 'NOT'].includes(node.X.op);
+    return '¬' + (wrap ? '(' + inner + ')' : inner);
+  }
+  return '(' + nodeLabel(node.L) + ' ' + OP_SYM[node.op] + ' ' + nodeLabel(node.R) + ')';
+}
+
+// Strip the single outermost pair of parens (for top-level display)
+function topLabel(node) {
+  const s = nodeLabel(node);
+  return (s[0] === '(' && s[s.length - 1] === ')') ? s.slice(1, -1) : s;
+}
+
+// Post-order collect all non-VAR sub-expressions, deduped by their canonical label
+function collectSubs(node, seen = new Set(), out = []) {
+  if (node.op === 'VAR') return out;
+  if (node.op === 'NOT') {
+    collectSubs(node.X, seen, out);
+  } else {
+    collectSubs(node.L, seen, out);
+    collectSubs(node.R, seen, out);
+  }
+  const lbl = nodeLabel(node);
+  if (!seen.has(lbl)) { seen.add(lbl); out.push(node); }
+  return out;
+}
+
+// ── Render ────────────────────────────────────────────────────────────────────
+function generate() {
+  const input  = document.getElementById('formula').value.trim();
+  const errEl  = document.getElementById('error');
+  const outEl  = document.getElementById('output');
+  const fEl    = document.getElementById('formula');
+
+  errEl.innerHTML = '';
+  outEl.innerHTML = '';
+  fEl.classList.remove('invalid');
+  if (!input) return;
+
+  let ast, vars, subs;
+  try {
+    ast  = buildAST(tokenize(input));
+    vars = [...getVars(ast)].sort();
+    subs = collectSubs(ast);
+  } catch (e) {
+    errEl.innerHTML = `<div class="error">${esc(e.message)}</div>`;
+    fEl.classList.add('invalid');
+    return;
+  }
+
+  const n = vars.length;
+  // subs is in post-order; the last entry is always the full formula (or empty if formula = single var)
+  const intermediateSubs = subs.slice(0, -1);
+
+  // ── Table header
+  let html = '<div class="card"><div class="table-scroll"><table><thead><tr>';
+  vars.forEach(v => { html += `<th>${esc(v)}</th>`; });
+  intermediateSubs.forEach(sub => {
+    html += `<th class="sub-col">${esc(topLabel(sub))}</th>`;
+  });
+  html += `<th class="result-col">${esc(topLabel(ast))}</th>`;
+  html += '</tr></thead><tbody>';
+
+  // ── Rows (enumerate all 2^n assignments)
+  for (let i = 0; i < (1 << n); i++) {
+    const env = {};
+    vars.forEach((v, j) => { env[v] = Boolean((i >> (n - 1 - j)) & 1); });
+
+    html += '<tr>';
+    vars.forEach(v => { html += cell(env[v]); });
+    intermediateSubs.forEach(sub => { html += cell(evaluate(sub, env)); });
+    html += cell(evaluate(ast, env));
+    html += '</tr>';
+  }
+
+  html += '</tbody></table></div></div>';
+  outEl.innerHTML = html;
+}
+
+function cell(val) {
+  return `<td class="${val ? 'val-t' : 'val-f'}">${val ? 'T' : 'F'}</td>`;
+}
+
+function loadExample(ex) {
+  document.getElementById('formula').value = ex;
+  generate();
+}
+
+document.getElementById('formula').addEventListener('keydown', e => {
+  if (e.key === 'Enter') generate();
+});
+</script>
+</body>
+</html>
