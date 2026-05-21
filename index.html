@@ -55,24 +55,27 @@
     }
 
     .input-row { display: flex; gap: 0.65rem; }
-    #formula {
+    .formula-input {
       flex: 1; font-family: 'Consolas', 'Cascadia Code', monospace;
       font-size: 1rem; padding: 0.6rem 1rem;
       border: 1.5px solid #d1d5db; border-radius: 8px; outline: none;
       transition: border-color 0.12s;
     }
-    #formula:focus { border-color: #4f46e5; }
-    #formula.invalid { border-color: #ef4444; }
+    .formula-input:focus { border-color: #4f46e5; }
+    .formula-input.invalid { border-color: #ef4444; }
 
-    #generate {
+    .gen-btn {
       background: #4f46e5; color: #fff; font-weight: 500; font-size: 0.95rem;
       border: none; border-radius: 8px; padding: 0.6rem 1.35rem; cursor: pointer;
       transition: background 0.12s; white-space: nowrap;
     }
-    #generate:hover { background: #4338ca; }
+    .gen-btn:hover { background: #4338ca; }
 
+    .error-msg {
+      margin-top: 0.75rem;
+    }
     .error {
-      margin-top: 0.75rem; padding: 0.6rem 0.9rem;
+      padding: 0.6rem 0.9rem;
       background: #fef2f2; border: 1px solid #fecaca; border-radius: 7px;
       color: #dc2626; font-family: monospace; font-size: 0.85rem;
     }
@@ -106,6 +109,30 @@
     tr:nth-child(even) td { background: #f9fafb; }
     .val-t { color: #16a34a; font-weight: 700; }
     .val-f { color: #dc2626; }
+
+    .gen-divider {
+      display: flex; align-items: center; gap: 0.75rem;
+      margin: 1.5rem 0 1rem;
+    }
+    .gen-divider-line { flex: 1; height: 1px; background: #e5e7eb; }
+    .gen-divider-label {
+      font-size: 0.7rem; font-weight: 700; letter-spacing: 0.07em;
+      text-transform: uppercase; color: #9ca3af; white-space: nowrap;
+    }
+
+    .add-row {
+      display: flex; justify-content: center; align-items: center;
+      gap: 0.6rem; margin: 1.5rem 0 2rem;
+    }
+    .add-btn {
+      background: #fff; border: 2px dashed #d1d5db; border-radius: 10px;
+      color: #6b7280; font-size: 1.3rem; line-height: 1;
+      width: 44px; height: 44px; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: border-color 0.15s, color 0.15s, background 0.15s;
+    }
+    .add-btn:hover { border-color: #4f46e5; color: #4f46e5; background: #ede9fe; }
+    .add-label { font-size: 0.85rem; color: #9ca3af; }
   </style>
 </head>
 <body>
@@ -134,28 +161,12 @@
     </p>
   </div>
 
-  <div class="card">
-    <div class="input-row">
-      <input id="formula" type="text" placeholder="e.g.  (P and Q) -> R" autocomplete="off" spellcheck="false" />
-      <button id="generate" onclick="generate()">Generate ↵</button>
-    </div>
-    <div id="error"></div>
-    <div class="examples">
-      <div class="examples-label">Try an example</div>
-      <div class="example-btns">
-        <button class="ex-btn" onclick="loadExample('P and Q')">P and Q</button>
-        <button class="ex-btn" onclick="loadExample('P v Q')">P v Q</button>
-        <button class="ex-btn" onclick="loadExample('not P -> Q')">not P -> Q</button>
-        <button class="ex-btn" onclick="loadExample('P xor Q')">P xor Q</button>
-        <button class="ex-btn" onclick="loadExample('P <-> Q')">P &lt;-> Q</button>
-        <button class="ex-btn" onclick="loadExample('(P -> Q) and (Q -> R) -> (P -> R)')">Hypothetical Syllogism</button>
-        <button class="ex-btn" onclick="loadExample('(P v Q) and not P -> Q')">Disjunctive Syllogism</button>
-        <button class="ex-btn" onclick="loadExample('not (P and Q) <-> (not P v not Q)')">De Morgan\'s Law</button>
-      </div>
-    </div>
-  </div>
+  <div id="generators"></div>
 
-  <div id="output"></div>
+  <div class="add-row">
+    <button class="add-btn" onclick="addGenerator()" title="Add another truth table">+</button>
+    <span class="add-label">Add another table</span>
+  </div>
 </div>
 
 <script>
@@ -173,11 +184,9 @@ function tokenize(src) {
     if (/\s/.test(src[i])) { i++; continue; }
     const rem = src.slice(i);
 
-    // Multi-character operators (check longest first)
     if (rem.startsWith('<->') || rem.startsWith('<=>')) { toks.push({t:'IFF'});     i += 3; continue; }
     if (rem.startsWith('->') || rem.startsWith('=>'))  { toks.push({t:'IMPLIES'}); i += 2; continue; }
 
-    // Keywords (case-insensitive, must not be followed by a letter)
     const kw = rem.match(/^(not|and|xor|v)(?=[^a-zA-Z]|$)/i);
     if (kw) {
       const k = kw[1].toLowerCase();
@@ -187,12 +196,10 @@ function tokenize(src) {
       continue;
     }
 
-    // Single-character tokens
     if (src[i] === '~' || src[i] === '!') { toks.push({t:'NOT'}); i++; continue; }
     if (src[i] === '(')                   { toks.push({t:'LP'});  i++; continue; }
     if (src[i] === ')')                   { toks.push({t:'RP'});  i++; continue; }
 
-    // Variable: any single letter except v/V (reserved for OR)
     if (/[a-uw-zA-UW-Z]/.test(src[i])) {
       toks.push({t:'VAR', n: src[i].toUpperCase()});
       i++;
@@ -206,7 +213,6 @@ function tokenize(src) {
 }
 
 // ── Parser (recursive descent) ────────────────────────────────────────────────
-// Precedence (lowest → highest): IFF < IMPLIES < OR < XOR < AND < NOT
 function buildAST(toks) {
   let p = 0;
   const peek = () => toks[p];
@@ -219,7 +225,7 @@ function buildAST(toks) {
   }
   function implies() {
     let L = or();
-    if (peek().t === 'IMPLIES') { eat(); return {op:'IMPLIES', L, R: implies()}; } // right-assoc
+    if (peek().t === 'IMPLIES') { eat(); return {op:'IMPLIES', L, R: implies()}; }
     return L;
   }
   function or() {
@@ -281,7 +287,6 @@ function evaluate(node, env) {
   }
 }
 
-// Canonical string for a node — binary ops always wrapped in parens for unambiguity
 function nodeLabel(node) {
   if (node.op === 'VAR') return node.n;
   if (node.op === 'NOT') {
@@ -292,13 +297,11 @@ function nodeLabel(node) {
   return '(' + nodeLabel(node.L) + ' ' + OP_SYM[node.op] + ' ' + nodeLabel(node.R) + ')';
 }
 
-// Strip the single outermost pair of parens (for top-level display)
 function topLabel(node) {
   const s = nodeLabel(node);
   return (s[0] === '(' && s[s.length - 1] === ')') ? s.slice(1, -1) : s;
 }
 
-// Post-order collect all non-VAR sub-expressions, deduped by their canonical label
 function collectSubs(node, seen = new Set(), out = []) {
   if (node.op === 'VAR') return out;
   if (node.op === 'NOT') {
@@ -312,12 +315,65 @@ function collectSubs(node, seen = new Set(), out = []) {
   return out;
 }
 
+// ── Generator management ──────────────────────────────────────────────────────
+let genCount = 0;
+
+function generatorHTML(id, number) {
+  const divider = number > 1
+    ? `<div class="gen-divider">
+        <div class="gen-divider-line"></div>
+        <div class="gen-divider-label">Table ${number}</div>
+        <div class="gen-divider-line"></div>
+       </div>`
+    : '';
+
+  return `${divider}
+  <div class="card">
+    <div class="input-row">
+      <input id="formula-${id}" class="formula-input" type="text"
+        placeholder="e.g.  (P and Q) -> R" autocomplete="off" spellcheck="false" />
+      <button class="gen-btn" onclick="generate(${id})">Generate ↵</button>
+    </div>
+    <div id="error-${id}" class="error-msg"></div>
+    <div class="examples">
+      <div class="examples-label">Try an example</div>
+      <div class="example-btns">
+        <button class="ex-btn" onclick="loadExample(${id},'P and Q')">P and Q</button>
+        <button class="ex-btn" onclick="loadExample(${id},'P v Q')">P v Q</button>
+        <button class="ex-btn" onclick="loadExample(${id},'not P -> Q')">not P -&gt; Q</button>
+        <button class="ex-btn" onclick="loadExample(${id},'P xor Q')">P xor Q</button>
+        <button class="ex-btn" onclick="loadExample(${id},'P <-> Q')">P &lt;-&gt; Q</button>
+        <button class="ex-btn" onclick="loadExample(${id},'(P -> Q) and (Q -> R) -> (P -> R)')">Hypothetical Syllogism</button>
+        <button class="ex-btn" onclick="loadExample(${id},'(P v Q) and not P -> Q')">Disjunctive Syllogism</button>
+        <button class="ex-btn" onclick="loadExample(${id},&quot;not (P and Q) <-> (not P v not Q)&quot;)">De Morgan\'s Law</button>
+      </div>
+    </div>
+  </div>
+  <div id="output-${id}"></div>`;
+}
+
+function addGenerator() {
+  genCount++;
+  const id = genCount;
+  const number = id; // 1-based display number
+
+  const block = document.createElement('div');
+  block.id = `gen-${id}`;
+  block.innerHTML = generatorHTML(id, number);
+  document.getElementById('generators').appendChild(block);
+
+  const input = document.getElementById(`formula-${id}`);
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') generate(id); });
+  input.focus();
+  block.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
 // ── Render ────────────────────────────────────────────────────────────────────
-function generate() {
-  const input  = document.getElementById('formula').value.trim();
-  const errEl  = document.getElementById('error');
-  const outEl  = document.getElementById('output');
-  const fEl    = document.getElementById('formula');
+function generate(id) {
+  const input  = document.getElementById(`formula-${id}`).value.trim();
+  const errEl  = document.getElementById(`error-${id}`);
+  const outEl  = document.getElementById(`output-${id}`);
+  const fEl    = document.getElementById(`formula-${id}`);
 
   errEl.innerHTML = '';
   outEl.innerHTML = '';
@@ -336,10 +392,8 @@ function generate() {
   }
 
   const n = vars.length;
-  // subs is in post-order; the last entry is always the full formula (or empty if formula = single var)
   const intermediateSubs = subs.slice(0, -1);
 
-  // ── Table header
   let html = '<div class="card"><div class="table-scroll"><table><thead><tr>';
   vars.forEach(v => { html += `<th>${esc(v)}</th>`; });
   intermediateSubs.forEach(sub => {
@@ -348,7 +402,6 @@ function generate() {
   html += `<th class="result-col">${esc(topLabel(ast))}</th>`;
   html += '</tr></thead><tbody>';
 
-  // ── Rows (enumerate all 2^n assignments)
   for (let i = 0; i < (1 << n); i++) {
     const env = {};
     vars.forEach((v, j) => { env[v] = Boolean((i >> (n - 1 - j)) & 1); });
@@ -368,14 +421,13 @@ function cell(val) {
   return `<td class="${val ? 'val-t' : 'val-f'}">${val ? 'T' : 'F'}</td>`;
 }
 
-function loadExample(ex) {
-  document.getElementById('formula').value = ex;
-  generate();
+function loadExample(id, ex) {
+  document.getElementById(`formula-${id}`).value = ex;
+  generate(id);
 }
 
-document.getElementById('formula').addEventListener('keydown', e => {
-  if (e.key === 'Enter') generate();
-});
+// Initialise the first generator
+addGenerator();
 </script>
 </body>
 </html>
